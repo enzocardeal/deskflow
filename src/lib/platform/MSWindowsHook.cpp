@@ -264,6 +264,15 @@ static WPARAM mapKeyDown(
     n = ToUnicode((UINT)wParam, scanCode, keys2, wc, 2, flags);
   }
 
+  // a dead key with ctrl, alt or the windows key (not AltGr) is a shortcut, so send it now
+  bool const isShortcut =
+      ((control & 0x80) != 0) != ((menu & 0x80) != 0) || ((keys[VK_LWIN] | keys[VK_RWIN]) & 0x80) != 0;
+  if (n < 0 && isShortcut) {
+    WCHAR discard[2];
+    ToUnicode((UINT)wParam, scanCode, keys, discard, 2, flags);
+    n = 1;
+  }
+
   PostThreadMessage(
       g_threadID, DESKFLOW_MSG_DEBUG, (wc[0] & 0xffff) | ((wParam & 0xff) << 16) | ((n & 0xf) << 24) | 0x60000000,
       lParam
