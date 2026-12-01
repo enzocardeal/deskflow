@@ -414,6 +414,10 @@ static bool keyboardHookHandler(WPARAM wParam, LPARAM lParam)
 
   // clear out old dead key state
   if (clearDeadKey) {
+    // a dead key still held must not reach ToUnicode on release, or it becomes a new pending dead key
+    if (g_deadVirtKey != 0 && (keys[g_deadVirtKey & 0xff] & 0x80) != 0) {
+      g_deadRelease = g_deadVirtKey;
+    }
     g_deadVirtKey = 0;
     g_deadLParam = 0;
   }
