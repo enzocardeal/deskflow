@@ -34,6 +34,7 @@ static int32_t g_wComputer = 0;
 static int32_t g_hComputer = 0;
 static WPARAM g_deadVirtKey = 0;
 static WPARAM g_deadRelease = 0;
+static WPARAM g_shortcutDeadKey = 0;
 static LPARAM g_deadLParam = 0;
 static BYTE g_deadKeyState[256] = {0};
 static BYTE g_keyState[256] = {0};
@@ -344,6 +345,17 @@ static bool keyboardHookHandler(WPARAM wParam, LPARAM lParam)
     n = ToUnicode((UINT)wParam, scanCode, keys2, wc, 2, flags);
   }
 
+  // a dead key with ctrl, alt or the windows key (not AltGr) is a shortcut, so send it now
+  bool const isRelease = (lParam & 0x80000000u) != 0;
+  bool const isShortcut =
+      ((control & 0x80) != 0) != ((menu & 0x80) != 0) || ((keys[VK_LWIN] | keys[VK_RWIN]) & 0x80) != 0;
+  if (n < 0 && (isShortcut || (isRelease && wParam == g_shortcutDeadKey))) {
+    WCHAR discard[2];
+    ToUnicode((UINT)wParam, scanCode, keys, discard, 2, flags);
+    g_shortcutDeadKey = isRelease ? 0 : wParam;
+    n = 1;
+  }
+
   PostThreadMessage(
       g_threadID, DESKFLOW_MSG_DEBUG, (wc[0] & 0xffff) | ((wParam & 0xff) << 16) | ((n & 0xf) << 24) | 0x60000000,
       lParam
@@ -402,6 +414,10 @@ static bool keyboardHookHandler(WPARAM wParam, LPARAM lParam)
 
   // clear out old dead key state
   if (clearDeadKey) {
+    // a dead key still held must not reach ToUnicode on release, or it becomes a new pending dead key
+    if (g_deadVirtKey != 0 && (keys[g_deadVirtKey & 0xff] & 0x80) != 0) {
+      g_deadRelease = g_deadVirtKey;
+    }
     g_deadVirtKey = 0;
     g_deadLParam = 0;
   }
